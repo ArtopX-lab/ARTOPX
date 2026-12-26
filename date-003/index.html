@@ -34,6 +34,8 @@
     .wrap{z-index:1}
     .stamp{animation:stamp-sway 4.5s ease-in-out infinite}
     .choice:active{transform:scale(.975);background:#fff5e9}
+    .choice[hidden]{display:none!important}
+    .recap-fallback{width:100%;min-height:128px;border:1px solid #e4d4c2;border-radius:12px;background:#fffdf8;color:var(--ink);padding:12px;font:12px/1.5 'DM Sans',sans-serif;resize:vertical}
     .step{animation:slide .48s cubic-bezier(.2,.8,.2,1) both}
     .step>.eyebrow,.step>h1,.step>.intro,.step>.summary,.step>#mail-status,.step>.back{animation:soft-rise .52s cubic-bezier(.2,.8,.2,1) both}
     .step>.eyebrow{animation-delay:.04s}.step>h1{animation-delay:.09s}.step>.intro{animation-delay:.15s}.step>.summary{animation-delay:.19s}
@@ -69,7 +71,15 @@
     <div class="foot"><span>Convocation à deux</span><div class="progress" id="progress"></div><span>Édition limitée</span></div>
   </section></div>
   <script>
-    const answers={}; let step=0, noCount=0, pendingRestaurant=null;
+    const STORAGE_KEY='date003-state-v1';
+    function readSavedState(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}')||{}}catch{return {}}}
+    const savedState=readSavedState();
+    const answers=savedState.answers&&typeof savedState.answers==='object'?savedState.answers:{};
+    let step=Number.isInteger(savedState.step)?savedState.step:0,noCount=0,pendingRestaurant=savedState.pendingRestaurant||null;
+    let mailStatus=savedState.mailStatus||'',retryAvailable=Boolean(savedState.retryAvailable),mailDelivered=Boolean(savedState.mailDelivered),sendTimer=null,sendAttempt=0;
+    if(step===8&&!mailDelivered&&(!mailStatus||mailStatus==='Envoi du récapitulatif…')){mailStatus='Le précédent envoi n’a pas été confirmé. Tes réponses sont conservées : vérifie Gmail, puis réessaie si besoin.';retryAvailable=true}
+    function saveState(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify({answers,step,pendingRestaurant,mailStatus,retryAvailable,mailDelivered}))}catch{}}
+    function updateMailStatus(message,canRetry=retryAvailable){mailStatus=message;retryAvailable=canRetry;saveState();const status=document.querySelector('#mail-status'),retry=document.querySelector('#retry-send');if(status)status.textContent=message;if(retry)retry.hidden=!retryAvailable;}
     const content=document.querySelector('#content'), progress=document.querySelector('#progress');
     const mickey=`<svg viewBox="0 0 100 100" width="64" height="64" aria-hidden="true"><circle cx="25" cy="25" r="18" fill="#000"/><circle cx="75" cy="25" r="18" fill="#000"/><circle cx="50" cy="59" r="34" fill="#000"/></svg>`;
     const restaurants=[
@@ -81,7 +91,7 @@
     function dots(){progress.innerHTML=Array.from({length:8},(_,i)=>`<i class="dot ${i===Math.max(0,Math.min(step-1,7))&&step>0?'on':''}"></i>`).join('')}
     function backButton(target){return `<button class="back" data-back="${target}">← Revenir à l’étape précédente</button>`}
     function bindBack(){content.querySelectorAll('[data-back]').forEach(b=>b.onclick=()=>{step=Number(b.dataset.back);render()})}
-    function render(){dots();
+    function render(){dots();saveState();
       if(step===0){content.innerHTML=`<div class="step"><div class="doodle" aria-label="Silhouette noire de Mickey" role="img">${mickey}</div><p class="eyebrow">Convocation pour Amélie · le B</p><h1>Amélie,<br><em>ma p’tite crotte…</em></h1><p class="intro">Tu viens au resto avec moi. J’ai prévu une soirée sympa, un bon repas… et ma meilleure conversation. (La dernière partie est en rodage.)</p><div class="buttons"><button class="choice" id="yes">Oui, évidemment 💌</button><button class="choice" id="no">Non 🙄 <span>✕</span></button></div><p class="back" id="nudge" style="min-height:28px"></p></div>`;document.querySelector('#yes').onclick=()=>{step=1;render()};document.querySelector('#no').onclick=()=>{noCount++;const nudges=['Erreur de bouton, ma p’tite crotte 😌 Réessaie, je crois que tu voulais dire oui.','Le « non » du B a été transmis au service des réclamations… qui est moi.','Ton doigt a glissé, Amélie. Je te laisse une nouvelle chance 😏','J’admire ta créativité, le B. Le bouton « oui » est juste au-dessus 💌'];document.querySelector('#nudge').textContent=nudges[(noCount-1)%nudges.length];document.querySelector('#no').animate([{transform:'translateX(0)'},{transform:'translateX(-5px)'},{transform:'translateX(5px)'},{transform:'translateX(0)'}],{duration:280})};}
       else if(step===1){content.innerHTML=`<div class="step"><div class="doodle">📅</div><p class="eyebrow">Question 01 · Choisis la date</p><h1>Quel jour<br><em>pour nous deux ?</em></h1><p class="intro">J’ai déjà réservé une place dans mon agenda… et dans mes pensées 😌</p><div class="buttons"><button class="choice date-choice" id="date-ok">Mardi 29 décembre 2026<span>♡</span></button><button class="choice date-refuse" id="date-refuse">Ça me va pas, je choisis la date<span>🙄</span></button></div><p class="back" id="date-msg" style="min-height:32px"></p>${backButton(0)}</div>`;document.querySelector('#date-ok').onclick=()=>{answers.date='Mardi 29 décembre 2026';step=2;render()};document.querySelector('#date-refuse').onclick=()=>{document.querySelector('#date-msg').textContent='Option indisponible 😌 Le 29 est déjà réservé dans mon agenda.';document.querySelector('#date-refuse').animate([{transform:'translateX(0)'},{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'translateX(0)'}],{duration:250})};bindBack();}
       else if(step===2){const times=['19 h','19 h 30','20 h'];content.innerHTML=`<div class="step"><div class="doodle">🕰️</div><p class="eyebrow">Question 02 · L’heure du rendez-vous</p><h1>À quelle<br><em>heure, le B ?</em></h1><p class="intro">Choisis l’heure qui te plaît. J’avais noté 19 h 30… et cette fois, je ne négocie pas 😌</p><div class="buttons">${times.map(t=>`<button class="choice time-choice" data-time="${t}">${t}<span>✨</span></button>`).join('')}</div><p class="back" id="time-msg" style="min-height:32px"></p>${backButton(1)}</div>`;content.querySelectorAll('.time-choice').forEach(b=>b.onclick=()=>{if(b.dataset.time==='19 h 30'){answers.time='19 h 30';step=3;render()}else{document.querySelector('#time-msg').textContent='Pas à cette heure-là 😌 Le rendez-vous est fixé à 19 h 30.';b.animate([{transform:'translateX(0)'},{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'translateX(0)'}],{duration:250})}});bindBack();}
@@ -90,16 +100,44 @@
       else if(step===5){content.innerHTML=`<div class="step"><div class="doodle">🍽️</div><p class="eyebrow">Question 05 · Le restaurant</p><h1>On se régale<br><em>où, Amélie ?</em></h1><p class="intro">Italien ou japonais : les deux sont acceptés. Ouvre les sites pour regarder, puis choisis ton préféré.</p><div class="buttons">${restaurants.map((r,i)=>`<div class="choice restaurant-card"><span>${r.name}<small style="display:block;font-weight:400;color:#766a5e;margin-top:4px">${r.kind} · ${r.address}</small><a class="restaurant-link" href="${r.url}" target="_blank" rel="noopener">Consulter le site ↗</a></span><button class="mini-choice restaurant-choice" data-i="${i}">Choisir</button></div>`).join('')}</div>${backButton(4)}</div>`;content.querySelectorAll('.restaurant-choice').forEach(b=>b.onclick=()=>{pendingRestaurant=restaurants[Number(b.dataset.i)];step=6;render()});bindBack();}
       else if(step===6){content.innerHTML=`<div class="step"><div class="doodle">🔎</div><p class="eyebrow">Vérification avant validation</p><h1>Tu confirmes<br><em>${pendingRestaurant.name} ?</em></h1><p class="intro">Tu as pu consulter le site. Voilà le resto que tu as choisi :</p><div class="summary">🍽️ <strong>${pendingRestaurant.name}</strong><br><span style="font-size:12px">${pendingRestaurant.kind} · ${pendingRestaurant.address}, Fontainebleau</span></div><p class="intro">Valide ton choix et je reçois le récap par mail.</p><div class="buttons"><button class="choice primary" id="confirm-restaurant">Oui, je valide ce resto 💌</button><a class="choice" href="${pendingRestaurant.url}" target="_blank" rel="noopener">Reconsulter le site ↗</a><button class="back" id="back-restaurants">← Revenir aux restaurants</button></div></div>`;document.querySelector('#confirm-restaurant').onclick=()=>{answers.restaurant=pendingRestaurant;step=7;render()};document.querySelector('#back-restaurants').onclick=()=>{step=5;render()};}
       else if(step===7){content.innerHTML=`<div class="step"><div class="doodle">🍰</div><p class="eyebrow">Question 06 · Le dessert</p><h1>Et pour<br><em>le dessert ?</em></h1><p class="intro">La décision finale revient à la cheffe pâtissière Amélie.</p><div class="buttons"><button class="choice dessert-choice" id="dessert-yes">Amélie gère le dessert<span>🍰</span></button><button class="choice dessert-choice" id="dessert-no">Pas de dessert<span>🙅‍♀️</span></button></div><p class="back" id="dessert-msg" style="min-height:32px"></p>${backButton(6)}</div>`;document.querySelector('#dessert-yes').onclick=()=>{answers.dessert='Amélie gère le dessert';step=8;render();sendRecap()};document.querySelector('#dessert-no').onclick=()=>{document.querySelector('#dessert-msg').textContent='Refusé 😌 Amélie a officiellement la mission dessert. Je supervise la dégustation.';document.querySelector('#dessert-no').animate([{transform:'translateX(0)'},{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'translateX(0)'}],{duration:250})};bindBack();}
-      else {content.innerHTML=`<div class="step"><div class="doodle">💌</div><p class="eyebrow">Pour Amélie · mon B préféré</p><h1>C’est noté,<br><em>ma p’tite crotte.</em></h1><p class="intro">Là, on a officiellement un date. J’espère que tu es prête à supporter ma compagnie toute la soirée 😌</p><div class="summary">📅 <strong>${answers.date}</strong><br>🕰️ <strong>${answers.time}</strong><br>🚗 <strong>${answers.car}</strong><br>👗 <strong>${answers.outfit}</strong><br>🍽️ <strong>${answers.restaurant.name}</strong><br>🍰 <strong>${answers.dessert}</strong><br><span style="font-size:12px">${answers.restaurant.kind} · ${answers.restaurant.address}, Fontainebleau</span></div><p class="intro">Je m’occupe de la réservation, le B. Prépare juste ton plus beau sourire… et ton appétit.</p><p class="back" id="mail-status" aria-live="polite">Envoi du récapitulatif…</p><div class="buttons"><a class="choice primary" href="${answers.restaurant.url}" target="_blank" rel="noopener">Voir le restaurant ↗</a><button class="choice" id="again">Rejouer ↻</button></div></div>`;document.querySelector('#again').onclick=()=>{step=0;noCount=0;pendingRestaurant=null;Object.keys(answers).forEach(k=>delete answers[k]);render()};celebrate();}}
+      else {content.innerHTML=`<div class="step"><div class="doodle">💌</div><p class="eyebrow">Pour Amélie · mon B préféré</p><h1>C’est noté,<br><em>ma p’tite crotte.</em></h1><p class="intro">Là, on a officiellement un date. J’espère que tu es prête à supporter ma compagnie toute la soirée 😌</p><div class="summary">📅 <strong>${answers.date}</strong><br>🕰️ <strong>${answers.time}</strong><br>🚗 <strong>${answers.car}</strong><br>👗 <strong>${answers.outfit}</strong><br>🍽️ <strong>${answers.restaurant.name}</strong><br>🍰 <strong>${answers.dessert}</strong><br><span style="font-size:12px">${answers.restaurant.kind} · ${answers.restaurant.address}, Fontainebleau</span></div><p class="intro">Je m’occupe de la réservation, le B. Prépare juste ton plus beau sourire… et ton appétit.</p><p class="back" id="mail-status" aria-live="polite">${mailStatus||'Récap enregistré sur cet appareil.'}</p><textarea id="recap-fallback" class="recap-fallback" aria-label="Récapitulatif à copier" readonly hidden></textarea><div class="buttons"><button class="choice primary" id="retry-send" ${retryAvailable?'':'hidden'}>Réessayer l’envoi</button><button class="choice" id="copy-recap">Copier le récapitulatif</button><a class="choice" href="${answers.restaurant.url}" target="_blank" rel="noopener">Voir le restaurant ↗</a><button class="choice" id="again">Rejouer ↻</button></div></div>`;document.querySelector('#again').onclick=()=>{step=0;noCount=0;pendingRestaurant=null;mailStatus='';retryAvailable=false;mailDelivered=false;Object.keys(answers).forEach(k=>delete answers[k]);try{localStorage.removeItem(STORAGE_KEY)}catch{}render()};document.querySelector('#retry-send').onclick=()=>sendRecap();document.querySelector('#copy-recap').onclick=()=>copyRecap();celebrate();}}
+    function makeRecap(){
+      return [
+        'Date : '+answers.date,
+        'Heure : '+answers.time,
+        'Voiture : '+answers.car,
+        'Tenue : '+answers.outfit,
+        'Restaurant : '+answers.restaurant.name+' — '+answers.restaurant.kind+', '+answers.restaurant.address+', Fontainebleau',
+        'Dessert : '+answers.dessert
+      ].join('\n');
+    }
     async function sendRecap(){
-      const status=document.querySelector('#mail-status');
-      const recap=`Date : ${answers.date}\nHeure : ${answers.time}\nVoiture : ${answers.car}\nTenue : ${answers.outfit}\nRestaurant : ${answers.restaurant.name} — ${answers.restaurant.kind}, ${answers.restaurant.address}, Fontainebleau\nDessert : ${answers.dessert}`;
+      const attempt=++sendAttempt;
+      if(sendTimer)clearTimeout(sendTimer);
+      mailDelivered=false;
+      updateMailStatus('Envoi du récapitulatif…',false);
+      sendTimer=setTimeout(()=>{if(!mailDelivered&&attempt===sendAttempt)updateMailStatus('Le serveur n’a pas confirmé après 15 secondes. Ton récap est conservé sur cet appareil. Vérifie Gmail avant de réessayer pour éviter un doublon.',true)},15000);
       try{
-        const response=await fetch('https://formsubmit.co/ajax/11eb606339e2e2adeeae6cb7908b671e',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({name:'Amélie',_subject:'Date n° 003 — récap du rendez-vous',message:recap,date:answers.date,heure:answers.time,voiture:answers.car,tenue:answers.outfit,restaurant:answers.restaurant.name,dessert:answers.dessert})});
+        const response=await fetch('https://formsubmit.co/ajax/11eb606339e2e2adeeae6cb7908b671e',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({name:'Amélie',_subject:'Date n° 003 — récap du rendez-vous',message:makeRecap(),date:answers.date,heure:answers.time,voiture:answers.car,tenue:answers.outfit,restaurant:answers.restaurant.name,dessert:answers.dessert})});
         const result=await response.json();
         if(!response.ok||result.success===false)throw new Error('mail service rejected submission');
-        status.textContent='Demande de récap transmise. Au premier envoi, confirme l’activation grâce au mail reçu à l’adresse de destination.';
-      }catch(error){status.textContent='Je n’ai pas réussi à envoyer le mail cette fois. Réessaie quand le site sera ouvert depuis son lien web.';}
+        mailDelivered=true;
+        updateMailStatus('Récapitulatif bien envoyé. Le mail peut prendre quelques secondes à arriver.',false);
+      }catch(error){
+        if(!mailDelivered&&attempt===sendAttempt)updateMailStatus('Le serveur n’a pas confirmé l’envoi. Tes réponses sont conservées. Vérifie Gmail avant de réessayer.',true);
+      }finally{if(attempt===sendAttempt&&sendTimer){clearTimeout(sendTimer);sendTimer=null}}
+    }
+    async function copyRecap(){
+      const recap=makeRecap();
+      try{
+        await navigator.clipboard.writeText(recap);
+        updateMailStatus('Récap copié, prêt à coller dans WhatsApp.',retryAvailable);
+      }catch(error){
+        const field=document.createElement('textarea');field.value=recap;field.setAttribute('readonly','');field.style.position='fixed';field.style.opacity='0';document.body.appendChild(field);field.select();
+        const copied=document.execCommand('copy');field.remove();
+        if(copied){updateMailStatus('Récap copié, prêt à coller dans WhatsApp.',retryAvailable)}
+        else{const fallback=document.querySelector('#recap-fallback');if(fallback){fallback.value=recap;fallback.hidden=false;fallback.focus();fallback.select()}updateMailStatus('La copie automatique a échoué. Le récap est affiché dans la zone : sélectionne-le puis copie-le.',retryAvailable)}
+      }
     }
     function celebrate(){['💌','✨','🍷','💕','✦','🍓','✨','♡'].forEach((v,i)=>{const s=document.createElement('span');s.className='confetti';s.textContent=v;s.style.left=(8+Math.random()*84)+'vw';s.style.bottom='-30px';s.style.setProperty('--x',(Math.random()*160-80)+'px');s.style.animationDelay=(i*.09)+'s';document.body.appendChild(s);setTimeout(()=>s.remove(),2200)})}
     render();
