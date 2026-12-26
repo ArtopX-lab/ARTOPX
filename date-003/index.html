@@ -129,7 +129,7 @@
         const accepted=result?.success===true||result?.success==='true';
         if(!response.ok||!accepted)throw new Error(result?.message||'mail service rejected submission');
         mailDelivered=true;
-        updateMailStatus('Récap envoyé à ton Gmail. Vérifie aussi les courriers indésirables si tu ne le vois pas.',false);
+        updateMailStatus('Envoi confirmé.',false);
       }catch(error){
         if(!mailDelivered&&attempt===sendAttempt&&!timedOut)updateMailStatus('Le serveur n’a pas confirmé l’envoi. Tes réponses sont conservées. Vérifie Gmail avant de réessayer.',true);
       }finally{if(attempt===sendAttempt){if(sendTimer){clearTimeout(sendTimer);sendTimer=null}if(sendWaitTimer){clearTimeout(sendWaitTimer);sendWaitTimer=null}}}
