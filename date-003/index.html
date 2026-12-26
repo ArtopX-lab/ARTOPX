@@ -76,8 +76,8 @@
     const savedState=readSavedState();
     const answers=savedState.answers&&typeof savedState.answers==='object'?savedState.answers:{};
     let step=Number.isInteger(savedState.step)?savedState.step:0,noCount=0,pendingRestaurant=savedState.pendingRestaurant||null;
-    let mailStatus=savedState.mailStatus||'',retryAvailable=Boolean(savedState.retryAvailable),mailDelivered=Boolean(savedState.mailDelivered),sendTimer=null,sendAttempt=0;
-    if(step===8&&!mailDelivered&&(!mailStatus||mailStatus==='Envoi du récapitulatif…')){mailStatus='Le précédent envoi n’a pas été confirmé. Tes réponses sont conservées : vérifie Gmail, puis réessaie si besoin.';retryAvailable=true}
+    let mailStatus=savedState.mailStatus||'',retryAvailable=Boolean(savedState.retryAvailable),mailDelivered=Boolean(savedState.mailDelivered),sendTimer=null,sendWaitTimer=null,sendAttempt=0;
+    if(step===8&&!mailDelivered){mailStatus='Le précédent envoi n’a pas été confirmé. Tes réponses sont conservées : vérifie Gmail, puis réessaie si besoin.';retryAvailable=true}
     function saveState(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify({answers,step,pendingRestaurant,mailStatus,retryAvailable,mailDelivered}))}catch{}}
     function updateMailStatus(message,canRetry=retryAvailable){mailStatus=message;retryAvailable=canRetry;saveState();const status=document.querySelector('#mail-status'),retry=document.querySelector('#retry-send');if(status)status.textContent=message;if(retry)retry.hidden=!retryAvailable;}
     const content=document.querySelector('#content'), progress=document.querySelector('#progress');
@@ -113,19 +113,24 @@
     }
     async function sendRecap(){
       const attempt=++sendAttempt;
+      let timedOut=false;
       if(sendTimer)clearTimeout(sendTimer);
+      if(sendWaitTimer)clearTimeout(sendWaitTimer);
       mailDelivered=false;
       updateMailStatus('Envoi du récapitulatif…',false);
-      sendTimer=setTimeout(()=>{if(!mailDelivered&&attempt===sendAttempt)updateMailStatus('Le serveur n’a pas confirmé après 15 secondes. Ton récap est conservé sur cet appareil. Vérifie Gmail avant de réessayer pour éviter un doublon.',true)},15000);
+      sendWaitTimer=setTimeout(()=>{if(!mailDelivered&&attempt===sendAttempt)updateMailStatus('Le service met plus de temps que prévu. L’envoi continue : garde cette page ouverte et vérifie Gmail avant de renvoyer. Ton récap est enregistré sur cet appareil.',false)},15000);
+      sendTimer=setTimeout(()=>{if(!mailDelivered&&attempt===sendAttempt){timedOut=true;updateMailStatus('Aucune confirmation après 3 minutes. Vérifie Gmail avant de réessayer pour éviter un doublon.',true)}},180000);
       try{
-        const response=await fetch('https://formsubmit.co/ajax/11eb606339e2e2adeeae6cb7908b671e',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({name:'Amélie',_subject:'Date n° 003 — récap du rendez-vous',message:makeRecap(),date:answers.date,heure:answers.time,voiture:answers.car,tenue:answers.outfit,restaurant:answers.restaurant.name,dessert:answers.dessert})});
+        const payload={name:'Amélie',_subject:'Date n° 003 — récap du rendez-vous',message:makeRecap(),date:answers.date,heure:answers.time,voiture:answers.car,tenue:answers.outfit,restaurant:answers.restaurant.name,dessert:answers.dessert};
+        const response=await fetch('https://formsubmit.co/ajax/11eb606339e2e2adeeae6cb7908b671e',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(payload)});
         const result=await response.json();
-        if(!response.ok||result.success===false)throw new Error('mail service rejected submission');
+        const accepted=result?.success===true||result?.success==='true';
+        if(!response.ok||!accepted)throw new Error(result?.message||'mail service rejected submission');
         mailDelivered=true;
         updateMailStatus('Récapitulatif bien envoyé. Le mail peut prendre quelques secondes à arriver.',false);
       }catch(error){
-        if(!mailDelivered&&attempt===sendAttempt)updateMailStatus('Le serveur n’a pas confirmé l’envoi. Tes réponses sont conservées. Vérifie Gmail avant de réessayer.',true);
-      }finally{if(attempt===sendAttempt&&sendTimer){clearTimeout(sendTimer);sendTimer=null}}
+        if(!mailDelivered&&attempt===sendAttempt&&!timedOut)updateMailStatus('Le serveur n’a pas confirmé l’envoi. Tes réponses sont conservées. Vérifie Gmail avant de réessayer.',true);
+      }finally{if(attempt===sendAttempt){if(sendTimer){clearTimeout(sendTimer);sendTimer=null}if(sendWaitTimer){clearTimeout(sendWaitTimer);sendWaitTimer=null}}}
     }
     async function copyRecap(){
       const recap=makeRecap();
